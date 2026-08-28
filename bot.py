@@ -9,7 +9,7 @@ import asyncio
 logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
-
+#comment
 # Your personal Telegram user ID — only this ID can run admin commands.
 # Get yours by messaging @userinfobot on Telegram, it'll reply with your ID.
 ADMIN_ID = int(os.environ["ADMIN_ID"])
