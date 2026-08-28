@@ -25,8 +25,8 @@ PRODUCTS = {
         "title": "Portrait Photo",
         "description": "Your custom portrait, full resolution, no watermark.",
         "price_stars": 50,  # 50 Telegram Stars
-        "preview_path": "assets/preview_portrait1.jpg",
-        "full_path": "assets/full_portrait1.jpg",
+        "preview_path": "preview_portrait1.jpg",
+        "full_path": "full_portrait1.jpg",
     }
 }
 
