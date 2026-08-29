@@ -23,7 +23,7 @@ ADMIN_ID = int(os.environ["ADMIN_ID"])
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
-DB_PATH = "products.json"
+DB_PATH = "/data/products.json"
 
 # ---- SIMPLE JSON "DATABASE" ----
 # Structure:
