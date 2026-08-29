@@ -2,14 +2,20 @@ import os
 import json
 import logging
 from aiogram import Bot, Dispatcher, F
-from aiogram.types import Message, LabeledPrice, PreCheckoutQuery
+from aiogram.types import (
+    Message,
+    LabeledPrice,
+    PreCheckoutQuery,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+)
 from aiogram.filters import Command
 import asyncio
 
 logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
-#comment
+
 # Your personal Telegram user ID — only this ID can run admin commands.
 # Get yours by messaging @userinfobot on Telegram, it'll reply with your ID.
 ADMIN_ID = int(os.environ["ADMIN_ID"])
@@ -151,21 +157,56 @@ async def list_products_handler(message: Message):
     await message.answer("\n".join(lines))
 
 
-# ---- CUSTOMER: start ----
-@dp.message(Command("start"))
-async def start_handler(message: Message):
-    await message.answer("Welcome! Send /buy <product_id> to purchase a photo.")
-
-
-# ---- CUSTOMER: buy ----
-@dp.message(Command("buy"))
-async def buy_handler(message: Message):
-    args = message.text.split(maxsplit=1)
-    if len(args) < 2:
-        await message.answer("Usage: /buy <product_id>\nExample: /buy portrait1")
+# ---- ADMIN: post a product to a channel with a Buy button ----
+# Usage: reply to nothing needed — just run the command with channel + product id.
+# Example: /postchannel @your_channel_username portrait1
+# The bot must already be added as an admin of that channel with "Post Messages" permission.
+@dp.message(Command("postchannel"))
+async def post_channel_handler(message: Message):
+    if message.from_user.id != ADMIN_ID:
         return
 
-    product_id = args[1].strip()
+    args = message.text.split(maxsplit=2)
+    if len(args) < 3:
+        await message.answer(
+            "Usage: /postchannel <channel_username_or_id> <product_id>\n"
+            "Example: /postchannel @your_channel portrait1"
+        )
+        return
+
+    channel = args[1].strip()
+    product_id = args[2].strip()
+
+    db = load_db()
+    product = db.get(product_id)
+
+    if not product or "preview_file_id" not in product:
+        await message.answer(f"No preview set for '{product_id}'. Set it first with /setpreview.")
+        return
+
+    me = await bot.get_me()
+    deep_link = f"https://t.me/{me.username}?start={product_id}"
+
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="Buy Now \u2192", url=deep_link)]
+        ]
+    )
+
+    try:
+        await bot.send_photo(
+            chat_id=channel,
+            photo=product["preview_file_id"],
+            caption=f"{product.get('title', product_id)}\n{product.get('price_stars', '?')} Stars",
+            reply_markup=keyboard,
+        )
+        await message.answer(f"Posted '{product_id}' to {channel}.")
+    except Exception as e:
+        await message.answer(f"Failed to post: {e}\n\nMake sure the bot is an admin of that channel with permission to post.")
+
+
+# ---- SHARED: send preview + invoice for a given product ----
+async def send_product_offer(message: Message, product_id: str):
     db = load_db()
     product = db.get(product_id)
 
@@ -189,6 +230,34 @@ async def buy_handler(message: Message):
         currency="XTR",
         prices=prices,
     )
+
+
+# ---- CUSTOMER: start ----
+# Handles both a plain /start, and a deep link like t.me/yourbot?start=portrait1
+# which Telegram delivers as the message text "/start portrait1"
+@dp.message(Command("start"))
+async def start_handler(message: Message):
+    args = message.text.split(maxsplit=1)
+
+    if len(args) < 2:
+        # Plain /start, no product specified
+        await message.answer("Welcome! Send /buy <product_id> to purchase a photo.")
+        return
+
+    product_id = args[1].strip()
+    await send_product_offer(message, product_id)
+
+
+# ---- CUSTOMER: buy ----
+@dp.message(Command("buy"))
+async def buy_handler(message: Message):
+    args = message.text.split(maxsplit=1)
+    if len(args) < 2:
+        await message.answer("Usage: /buy <product_id>\nExample: /buy portrait1")
+        return
+
+    product_id = args[1].strip()
+    await send_product_offer(message, product_id)
 
 
 @dp.pre_checkout_query()
