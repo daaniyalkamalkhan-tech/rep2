@@ -8,6 +8,7 @@ from aiogram.types import (
     PreCheckoutQuery,
     InlineKeyboardMarkup,
     InlineKeyboardButton,
+    InputPaidMediaPhoto,
 )
 from aiogram.filters import Command
 import asyncio
@@ -155,6 +156,67 @@ async def list_products_handler(message: Message):
             f"full={'yes' if has_full else 'MISSING'}"
         )
     await message.answer("\n".join(lines))
+
+
+# ---- ADMIN: post NATIVE paid media directly to a channel ----
+# This uses Telegram's built-in paid-media system: the photo appears
+# blurred in the channel with an "Unlock for X ⭐" button. Payment and
+# unlock both happen inside the channel — no bot DM, no separate invoice.
+#
+# IMPORTANT: Stars from this method are credited to the CHANNEL's balance,
+# not the bot's balance. Withdraw them from the channel's own settings.
+#
+# Usage: send the photo to the bot, then reply to it with:
+# /postpaid <channel_username_or_id> <star_count> <description...>
+# Example: /postpaid @your_channel 100 Exclusive portrait, full res
+@dp.message(Command("postpaid"))
+async def post_paid_handler(message: Message):
+    if message.from_user.id != ADMIN_ID:
+        return
+
+    if not message.reply_to_message or not message.reply_to_message.photo:
+        await message.answer(
+            "Reply to a photo with this command, like:\n"
+            "/postpaid @your_channel 100 Exclusive portrait, full res"
+        )
+        return
+
+    args = message.text.split(maxsplit=3)
+    if len(args) < 4:
+        await message.answer(
+            "Usage: /postpaid <channel> <star_count> <description>\n"
+            "Example: /postpaid @your_channel 100 Exclusive portrait, full res"
+        )
+        return
+
+    channel = args[1].strip()
+    star_count_str = args[2].strip()
+    description = args[3].strip()
+
+    if not star_count_str.isdigit():
+        await message.answer("Star count must be a whole number.")
+        return
+
+    star_count = int(star_count_str)
+    if not (1 <= star_count <= 25000):
+        await message.answer("Star count must be between 1 and 25000.")
+        return
+
+    file_id = message.reply_to_message.photo[-1].file_id
+
+    try:
+        await bot.send_paid_media(
+            chat_id=channel,
+            star_count=star_count,
+            media=[InputPaidMediaPhoto(media=file_id)],
+            caption=description,
+        )
+        await message.answer(f"Posted paid media to {channel} for {star_count} Stars.")
+    except Exception as e:
+        await message.answer(
+            f"Failed to post: {e}\n\n"
+            "Make sure the bot is an admin of that channel with permission to post."
+        )
 
 
 # ---- ADMIN: post a product to a channel with a Buy button ----
